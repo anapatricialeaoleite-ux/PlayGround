@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>BOOYAH // Neon Arena</title>
+<style>
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#06080c;color:#fff;font-family:Impact,"Arial Black",system-ui,sans-serif;user-select:none}
+canvas{display:block;width:100%;height:100%;cursor:crosshair}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 8px #000}
+#top{position:absolute;top:20px;left:24px;right:24px;display:flex;justify-content:space-between;align-items:flex-start}
+.brand{font-size:22px;letter-spacing:3px;color:#eaff32}.brand b{color:#ff3fc7}
+.stats{display:flex;gap:10px}.pill{background:rgba(8,12,18,.72);border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:8px 12px;font-family:monospace;font-size:13px}
+#score{color:#eaff32}#ammo{position:absolute;right:28px;bottom:30px;font-size:42px;color:#fff}.clip{font-family:monospace;font-size:13px;color:#d4dae3;display:block;text-align:right;margin-top:-4px}
+#health{position:absolute;left:28px;bottom:32px;width:220px}.hptext{font-family:monospace;font-size:13px;margin-bottom:6px}.bar{height:10px;background:rgba(255,255,255,.14);transform:skewX(-12deg);overflow:hidden}.fill{height:100%;width:100%;background:linear-gradient(90deg,#ff3f70,#ffcc39);transition:.15s}
+#cross{position:absolute;left:50%;top:50%;width:20px;height:20px;transform:translate(-50%,-50%)}#cross:before,#cross:after{content:"";position:absolute;background:#eaff32;box-shadow:0 0 8px #eaff32}#cross:before{width:2px;height:20px;left:9px}#cross:after{height:2px;width:20px;top:9px}
+#feed{position:absolute;top:78px;right:24px;text-align:right;font:700 13px monospace;color:#eaff32}
+#start,#gameover{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:radial-gradient(circle,rgba(10,14,24,.28),rgba(3,5,9,.92));pointer-events:auto;text-align:center}
+.hidden{display:none!important}.kicker{color:#ff3fc7;font:700 13px monospace;letter-spacing:6px}.title{font-size:clamp(58px,12vw,118px);line-height:.75;margin:18px 0;text-transform:uppercase;transform:skewY(-3deg);filter:drop-shadow(8px 8px 0 #25104b)}.title span{color:#eaff32}.sub{max-width:520px;color:#bdc6d6;font:600 14px monospace;line-height:1.7;margin:18px 24px}button{border:2px solid #eaff32;background:#eaff32;color:#090c12;padding:14px 34px;font:900 16px monospace;transform:skewX(-8deg);cursor:pointer;box-shadow:7px 7px 0 #ff3fc7}button:active{transform:skewX(-8deg) translate(4px,4px);box-shadow:3px 3px 0 #ff3fc7}
+#touch{display:none}.stick{position:absolute;width:120px;height:120px;border:2px solid rgba(255,255,255,.12);border-radius:50%;bottom:80px;left:24px;pointer-events:auto}.stick i{position:absolute;width:48px;height:48px;border-radius:50%;background:rgba(234,255,50,.22);left:36px;top:36px}.fire{position:absolute;width:82px;height:82px;border:2px solid rgba(234,255,50,.45);border-radius:50%;right:24px;bottom:98px;pointer-events:auto;color:#eaff32;font:900 13px monospace;display:flex;align-items:center;justify-content:center;background:rgba(234,255,50,.08)}
+@media(pointer:coarse){#touch{display:block}.cross{display:none}#ammo{bottom:18px}#health{bottom:20px}}
+</style></head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><div id="top"><div class="brand"><b>BOOYA</b>H // ARENA</div><div class="stats"><div class="pill">WAVE <span id="wave">1</span></div><div class="pill">SCORE <span id="score">000000</span></div></div></div><div id="feed"></div><div id="cross"></div><div id="health"><div class="hptext">ARMOR <span id="hp">100</span></div><div class="bar"><div class="fill" id="hpbar"></div></div></div><div id="ammo"><span id="ammoNum">12</span><span class="clip">/ 84</span></div>
+<div id="start"><div class="kicker">SIMULATION 04</div><div class="title"><span>BOOYA</span>H<br>STRIKE</div><div class="sub">CLEAR THE ARENA. SURVIVE THE WAVE.<br>WASD MOVE · MOUSE AIM · CLICK FIRE · R RELOAD</div><button id="play">ENTER ARENA</button></div>
+<div id="gameover" class="hidden"><div class="kicker">RUN TERMINATED</div><div class="title">K.O.</div><div class="sub" id="final">SCORE 0</div><button id="again">REDEPLOY</button></div>
+<div id="touch"><div class="stick" id="stick"><i></i></div><div class="fire" id="fire">FIRE</div></div></div>
+<script>
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');let W,H,dpr;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}addEventListener('resize',resize);resize();
+const keys={},mouse={x:0,y:0,down:false};let running=false,over=false,flash=0,shake=0,score=0,wave=1,hp=100,ammo=12,reserve=84,reload=0;
+let player={x:0,y:0,z:1.65,a:0,vx:0,vy:0};let enemies=[],bullets=[],pickups=[];
+const rand=(a,b)=>a+Math.random*(b-a),pad=n=>String(n).padStart(6,'0');
+function spawnWave(){let count=4+wave*2;for(let i=0;i<count;i++){let ang=Math.random()*Math.PI*2,r=rand(7,18);enemies.push({x:player.x+Math.cos(ang)*r,y:player.y+Math.sin(ang)*r,hp:2+Math.floor(wave/3),speed:rand(.65,1.05)+wave*.025,phase:rand(0,6),hit:0})}document.getElementById('wave').textContent=wave}
+function reset(){score=0;wave=1;hp=100;ammo=12;reserve=84;player={x:0,y:0,z:1.65,a:0,vx:0,vy:0};enemies=[];bullets=[];pickups=[];spawnWave();over=false;running=true;document.getElementById('gameover').classList.add('hidden');document.getElementById('start').classList.add('hidden')}
+document.getElementById('play').onclick=reset;document.getElementById('again').onclick=reset;
+addEventListener('keydown',e=>{keys[e.key.toLower?e.key.toLowerCase():e.key]=true;if(e.key.toLowerCase()=='r')reloadGun()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+canvas.addEventListener('mousedown',e=>{mouse.down=true;shoot()});addEventListener('mouseup',()=>mouse.down=false);canvas.addEventListener('mousemove',e=>{mouse.x=e.clientX;mouse.y=e.clientY;if(running&&!document.pointerLockElement&&e.movementX){} });
+canvas.requestPointerLock=canvas.requestPointerLock||canvas.webkitRequestPointerLock;document.getElementById('play').addEventListener('click',()=>setTimeout(()=>{if(innerWidth>900)canvas.requestPointerLock?.()},100));
+document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas&&running)player.a+=e.movementX*.0022});
+canvas.addEventListener('click',()=>{if(running&&innerWidth>900)canvas.requestPointerLock?.()});
+function reloadGun(){if(ammo<12&&reserve>0&&!reload){reload=.95}}
+function shoot(){if(!running||reload)return;if(ammo<=0){reloadGun();return}ammo--;flash=.09;shake=4;bullets.push({x:player.x,y:player.y,a:player.a,life:.7,speed:22});if(ammo<=0&&reserve>0)setTimeout(reloadGun,120)}
+function update(dt){if(!running)return;if(reload){reload-=dt;if(reload<=0){let n=Math.min(12-ammo,reserve);ammo+=n;reserve-=n}}let ca=Math.cos(player.a),sa=Math.sin(player.a),f=(keys.w?1:0)-(keys.s?1:0),s=(keys.d?1:0)-(keys.a?1:0);let dx=ca*f-sa*s,dy=sa*f+ca*s;let sp=4.2;player.x+=dx*sp*dt;player.y+=dy*sp*dt;player.x=Math.max(-24,Math.min(24,player.x));player.y=Math.max(-24,Math.min(24,player.y));if(mouse.down&&Math.random()<.18)shoot();bullets.forEach(b=>{b.x+=Math.cos(b.a)*b.speed*dt;b.y+=Math.sin(b.a)*b.speed*dt;b.life-=dt});bullets=bullets.filter(b=>b.life>0);
+for(let e of enemies){let dx=player.x-e.x,dy=player.y-e.y,d=Math.hypot(dx,dy);e.phase+=dt;if(d>1){e.x+=dx/d*e.speed*dt;e.y+=dy/d*e.speed*dt}else if(Math.random()<dt*.8){hp-=7+wave}e.hit=Math.max(0,e.hit-dt);for(let b of bullets){if(b.life>0&&Math.hypot(e.x-b.x,e.y-b.y)<.55){e.hp--;e.hit=.12;b.life=0;if(e.hp<=0){score+=100;e.dead=true;if(Math.random()<.18)pickups.push({x:e.x,y:e.y,type:Math.random()<.5?'ammo':'health',phase:0})}}}}e.dead= e.hp<=0||e.dead}enemies=enemies.filter(e=>!e.dead);bullets=bullets.filter(b=>b.life>0);if(enemies.length===0){wave++;score+=500;spawnWave()}
+for(let p of pickups){p.phase+=dt;if(Math.hypot(p.x-player.x,p.y-player.y)<.8){if(p.type=='ammo')reserve=Math.min(84,reserve+24);else hp=Math.min(100,hp+25);p.dead=true}}pickups=pickups.filter(p=>!p.dead);hp=Math.max(0,hp);flash=Math.max(0,flash-dt);shake*=.88;if(hp<=0){running=false;over=true;document.exitPointerLock?.();document.getElementById('final').textContent='SCORE '+pad(score)+' · WAVE '+wave;document.getElementById('gameover').classList.remove('hidden')}
+document.getElementById('score').textContent=pad(score);document.getElementById('hp').textContent=Math.ceil(hp);document.getElementById('hpbar').style.width=hp+'%';document.getElementById('ammoNum').textContent=reload?'--':ammo}
+function project(x,y,z=0){let dx=x-player.x,dy=y-player.y,rx=dx*Math.cos(-player.a)-dy*Math.sin(-player.a),ry=dx*Math.sin(-player.a)+dy*Math.cos(-player.a);if(ry<=.12)return null;let f=H*.85;return{x:W/2+rx/ry*f,y:H*.52-z/ry*f,s:f/ry}}
+function draw(){ctx.clearRect(0,0,W,H);let sx=shake?(Math.random-.5)*shake:0,sy=shake?(Math.random-.5)*shake:0;ctx.save();ctx.translate(sx,sy);
+// sky and arena
+let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#10182a');g.addColorStop(.55,'#202c3a');g.addColorStop(.551,'#15171c');g.addColorStop(1,'#08090d');ctx.fillStyle=g;ctx.fillRect(-10,-10,W+20,H+20);let horizon=H*.52;ctx.fillStyle='#181d22';ctx.fillRect(0,horizon,W,H-horizon);
+// grid floor
+ctx.strokeStyle='rgba(99,220,255,.12)';ctx.lineWidth=1;for(let i=-12;i<=12;i++){let a=project(i,-24,0),b=project(i,24,0);if(a&&b){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()} }for(let j=-24;j<=24;j+=2){let a=project(-24,j,0),b=project(24,j,0);if(a&&b){ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}}
+// skyline geometry
+for(let i=-20;i<20;i+=3){let p=project(i,-20,0);if(p){let h=(35+(i*7%23));ctx.fillStyle=i%2?'#11151d':'#0d121b';ctx.fillRect(p.x-p.s*1.2,horizon-h,p.s*2.4,h);ctx.fillStyle='rgba(255,63,199,.2)';ctx.fillRect(p.x-p.s*.7,horizon-h*.25,p.s*.35,3)}}
+// obstacles and pickups
+let objects=[];for(let i=-16;i<=16;i+=8){for(let j=-16;j<=16;j+=8)if(Math.hypot(i-player.x,j-player.y)>3)objects.push({kind:'crate',x:i,y:j})}pickups.forEach(p=>objects.push({...p,kind:'pickup'}));enemies.forEach(e=>objects.push({...e,kind:'enemy'}));objects.sort((a,b)=>Math.hypot(a.x-player.x,a.y-player.y)-Math.hypot(b.x-player.x,b.y-player.y));objects.reverse();for(let o of objects){if(o.kind=='crate'){let p=project(o.x,o.y,0);if(p){let s=p.s*1.2;if(s>3&&s<700){ctx.fillStyle='#28313a';ctx.fillRect(p.x-s/2,p.y-s*.95,s,s*.95);ctx.strokeStyle='#eaff32';ctx.globalAlpha=.38;ctx.strokeRect(p.x-s/2,p.y-s*.95,s,s*.95);ctx.globalAlpha=1}}}else if(o.kind=='enemy'){let p=project(o.x,o.y,1);if(p){let s=Math.min(p.s*1.15,180);if(s>3){ctx.translate(p.x,p.y);ctx.fillStyle=o.hit?'#fff':'#ff3fc7';ctx.beginPath();ctx.ellipse(0,-s*.25,s*.38,s*.42,0,0,7);ctx.fill();ctx.fillStyle='#161321';ctx.beginPath();ctx.arc(-s*.18,-s*.28,s*.09,0,7);ctx.arc(s*.18,-s*.28,s*.09,0,7);ctx.fill();ctx.fillStyle='#eaff32';ctx.fillRect(-s*.26,-s*.02,s*.52,s*.12);ctx.setTransform(dpr,0,0,dpr,0,0);ctx.translate(-sx,-sy)}}}else{let p=project(o.x,o.y,.45);if(p){let s=p.s*.35;ctx.fillStyle=o.type=='ammo'?'#eaff32':'#ff4f70';ctx.fillRect(p.x-s,p.y-s,s*2,s*2)}}}
+// weapon
+if(running){ctx.save();ctx.translate(W*.62+Math.sin(performance.now*.012)*3,H*.72);ctx.rotate(-.08);ctx.fillStyle='#11151c';ctx.beginPath();ctx.moveTo(-70,70);ctx.lineTo(30,-20);ctx.lineTo(230,-4);ctx.lineTo(250,85);ctx.lineTo(40,100);ctx.closePath();ctx.fill();ctx.fillStyle='#eaff32';ctx.fillRect(70,5,130,10);ctx.fillStyle='#3a4350';ctx.fillRect(165,-30,18,45);ctx.restore();ctx.fillStyle=`rgba(234,255,50,${flash*5})`;ctx.beginPath();ctx.arc(W*.92,H*.68,30*flash*5,0,7);ctx.fill()}
+ctx.restore();}
+let last=performance.now();function loop(t){let dt=Math.min(.033,(t-last)/1000);last=t;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+// touch controls
+const stick=document.getElementById('stick'),knob=stick.querySelector('i');let joy={x:0,y:0},touchId=null;stick.addEventListener('touchstart',e=>{touchId=e.changedTouches[0].identifier},{passive:true});stick.addEventListener('touchmove',e=>{let t=[...e.changedTouches].find(x=>x.identifier===touchId);if(!t)return;let r=stick.getBoundingClientRect(),dx=t.clientX-(r.left+r.width/2),dy=t.clientY-(r.top+r.height/2),m=Math.hypot(dx,dy),lim=38;dx=Math.max(-lim,Math.min(lim,dx));dy=Math.max(-lim,Math.min(lim,dy));joy.x=dx/lim;joy.y=dy/lim;knob.style.transform=`translate(${dx}px,${dy}px)`},{passive:false});function endTouch(){joy={x:0,y:0};knob.style.transform='';touchId=null}stick.addEventListener('touchend',endTouch);stick.addEventListener('touchcancel',endTouch);document.getElementById('fire').addEventListener('touchstart',e=>{e.preventEvent;shoot()},{passive:false});canvas.addEventListener('touchstart',e=>{if(!running)return;mouse.touch=e.touches[0]},{passive:true});canvas.addEventListener('touchmove',e=>{if(!mouse.touch)return;let t=e.touches[0],d=t.clientX-mouse.touch.clientX;player.a+=d*.006;mouse.touch=t},{passive:true});
+// merge touch joystick into controls
+setInterval(()=>{if(running){keys.w=joy.y<-.25;keys.s=joy.y>.25;keys.a=joy.x<-.25;keys.d=joy.x>.25}},30);
+</script></body></html>
